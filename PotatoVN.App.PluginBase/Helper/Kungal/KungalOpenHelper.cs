@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using GalgameManager.Enums;
 using GalgameManager.Models;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -14,7 +15,8 @@ namespace PotatoVN.App.PluginBase.Helper.Kungal
     /// <summary>
     /// 向宿主游戏详情页右上角「···」菜单注入「在Kungal中打开」。
     /// 仅当游戏已经单次/批量用 kungal 搜刮过（<see cref="Galgame.IdForPlugins"/> 中存有
-    /// <see cref="KungalPhraser.ParserId"/> 对应的 gid）时才注入，行为与原生「在BGM中打开」等一致：
+    /// <see cref="KungalPhraser.ParserId"/> 对应的 gid；个人版构建改读 <see cref="Galgame.Ids"/> 的 NextMoe 槽位）时才注入，
+    /// 行为与原生「在BGM中打开」等一致：
     /// 「在外部网站中打开」AppBarButton（v1.10.2.0，Flyout 为 MenuFlyout，各数据源是子菜单项）的
     /// 子菜单末尾追加「在Kungal中打开」。
     /// 若游戏只有 kungal id、没有任何原生外部网站 id，宿主的「在外部网站中打开」按钮会因
@@ -23,9 +25,9 @@ namespace PotatoVN.App.PluginBase.Helper.Kungal
     /// </summary>
     internal static class KungalOpenHelper
     {
-        private const string HostAssemblyName = "GalgameManager";
         private const string NavigationServiceTypeName = "GalgameManager.Contracts.Services.INavigationService";
         private const string HomeDetailPageTypeName = "GalgameManager.Views.HomeDetailPage";
+
         private const string ButtonTag = "PotatoVN.App.PluginBase.OpenInKungal";
         private const string MenuLabel = "在Kungal中打开";
         private const string KungalPageUrlFormat = "https://www.kungal.com/galgame/{0}";
@@ -215,14 +217,37 @@ namespace PotatoVN.App.PluginBase.Helper.Kungal
             }
         }
 
-        /// <summary>游戏是否已存 kungal gid（单次/批量搜刮后由 KungalPhraser 写入 IdForPlugins 并随游戏持久化）。</summary>
+        /// <summary>
+        /// 游戏是否已存 kungal gid。默认构建：单次/批量搜刮后由 KungalPhraser 写入 IdForPlugins 并随游戏持久化。
+        /// 个人版：只读宿主 Galgame.Ids 的 NextMoe 槽位（原生 NextMoe 搜刮写入），不看 IdForPlugins，旧数据不改。
+        /// </summary>
         private static bool TryGetGid(Galgame game, out int gid)
         {
             gid = 0;
+#if LIBRARYPLUS_PERSONAL
+            // 个人版：原生 NextMoe 搜刮已替代插件搜刮，gid 读取 Galgame.Ids 的 NextMoe 槽位。
+            // 槽位位置以宿主 RssType 枚举名为准（不硬编码下标），并做数组边界 + 严格正整数校验。
+            if (!Enum.TryParse<RssType>("NextMoe", out RssType nextMoe) ||
+                !Enum.IsDefined(typeof(RssType), nextMoe)) return false;
+            string?[]? ids = game.Ids;
+            int index = (int)nextMoe;
+            if (ids is null || index < 0 || index >= ids.Length) return false;
+            string? value = ids[index];
+            if (string.IsNullOrWhiteSpace(value)) return false;
+            // 严格整数：不接受空白或正负号
+            if (!int.TryParse(value, System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out gid) || gid <= 0)
+            {
+                gid = 0;
+                return false;
+            }
+            return true;
+#else
             if (game.IdForPlugins is null) return false;
             if (!game.IdForPlugins.TryGetValue(KungalPhraser.ParserId, out string? value) ||
                 string.IsNullOrWhiteSpace(value)) return false;
             return int.TryParse(value, out gid) && gid > 0;
+#endif
         }
 
         /// <summary>游戏是否有任一原生外部网站 id（决定宿主「在外部网站中打开」按钮是否折叠）。</summary>
@@ -330,7 +355,7 @@ namespace PotatoVN.App.PluginBase.Helper.Kungal
         private static object? ResolveNavigationService()
         {
             Assembly? host = AppDomain.CurrentDomain.GetAssemblies()
-                .FirstOrDefault(a => a.GetName().Name == HostAssemblyName);
+                .FirstOrDefault(a => a.GetName().Name == HostServices.HostAssemblyName);
             if (host is null) return null;
             Type? appType = host.GetType("GalgameManager.App");
             Type? navigationServiceType = host.GetType(NavigationServiceTypeName);

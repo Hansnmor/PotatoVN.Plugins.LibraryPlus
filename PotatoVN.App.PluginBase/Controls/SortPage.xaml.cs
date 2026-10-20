@@ -48,6 +48,11 @@ public sealed partial class SortPage : Page
     public SortPage()
     {
         XamlResourceLocatorFactory.PluginControlInit(ref _contentLoaded, this);
+#if LIBRARYPLUS_PERSONAL
+        // 只隐藏重复入口，保留按钮字段及后台实现，避免影响评分批处理的互斥逻辑。
+        BatchScrapeButton.Visibility = Visibility.Collapsed;
+        NextMoeLoginItem.Visibility = Visibility.Collapsed;
+#endif
 
         // 搜索框收起兜底：WinUI 中点击不可聚焦区域（工具栏空白/页面空白等）不会移动焦点，
         // 单独靠 SearchBox.LostFocus 收不到；PointerPressed 是冒泡路由事件，

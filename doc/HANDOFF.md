@@ -1,5 +1,7 @@
 # LibraryPlus 插件接手开发指南（HANDOFF）
 
+> **2026-10-19 个人版适配增量：** 先读 [PERSONAL-EDITION.md](PERSONAL-EDITION.md)。本轮保留插件成熟页面与其他功能，仅在个人版构建隐藏重复搜刮入口/数据源，网站入口改读原生 NextMoe ID，并适配个人版宿主程序集名。默认构建保留原行为；构建、隔离验证及日常部署记录见该文档。本轮已获用户授权提交本地，未推送。
+
 > 本文档面向**新接手的 AI**：读这一篇就能一条龙走完「理解项目 → 开发 → 构建调试 → 提交 → 发布」。
 > 仓库：https://github.com/Hansnmor/PotatoVN.Plugins.LibraryPlus （分支 main）
 >

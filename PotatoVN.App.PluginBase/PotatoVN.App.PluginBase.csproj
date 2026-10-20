@@ -14,6 +14,12 @@
     <Version>1.5.3</Version>
     <!-- 要处理该警告需要用到.Net Preview的特性，等特性稳定（进入正式版）后再处理 -->
     <NoWarn>MVVMTK0045</NoWarn>
+    <!-- 个人版构建开关：-p:PersonalEdition=true 时定义 LIBRARYPLUS_PERSONAL（默认 false，不改动原版插件） -->
+    <PersonalEdition Condition="'$(PersonalEdition)' == ''">false</PersonalEdition>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(PersonalEdition)' == 'true'">
+    <DefineConstants>$(DefineConstants);LIBRARYPLUS_PERSONAL</DefineConstants>
   </PropertyGroup>
 
   <PropertyGroup>

@@ -12,7 +12,6 @@ namespace PotatoVN.App.PluginBase.Helper;
 /// </summary>
 internal static class SearchHelper
 {
-    private const string HostAssemblyName = "GalgameManager";
     private const string ExtensionTypeName = "GalgameManager.Models.GalgameExtension";
     private const string MethodName = "ApplySearchKey";
 
@@ -25,7 +24,7 @@ internal static class SearchHelper
         try
         {
             _applySearchKey ??= AppDomain.CurrentDomain.GetAssemblies()
-                .FirstOrDefault(a => a.GetName().Name == HostAssemblyName)
+                .FirstOrDefault(a => a.GetName().Name == HostServices.HostAssemblyName)
                 ?.GetType(ExtensionTypeName)
                 ?.GetMethod(MethodName, BindingFlags.Public | BindingFlags.Static);
             if (_applySearchKey is not null)

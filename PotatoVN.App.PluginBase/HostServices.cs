@@ -17,7 +17,19 @@ namespace PotatoVN.App.PluginBase;
 /// </summary>
 internal static class HostServices
 {
-    private const string HostAssemblyName = "GalgameManager";
+    /// <summary>
+    /// 宿主主程序集名：原版为 GalgameManager；个人版主程序集是 PotatoVN.Personal（类型命名空间仍为 GalgameManager.*，
+    /// 故只替换程序集定位，类型名/服务名不变）。各处反射查找宿主程序集一律走这里，不再硬编码。
+    /// </summary>
+    internal static string HostAssemblyName
+    {
+#if LIBRARYPLUS_PERSONAL
+        get => "PotatoVN.Personal";
+#else
+        get => "GalgameManager";
+#endif
+    }
+
     private const string ServiceTypeName = "GalgameManager.Services.GalgameCollectionService";
     private const string ServiceInterfaceName = "GalgameManager.Contracts.Services.IGalgameCollectionService";
     private const string PvnExceptionTypeName = "GalgameManager.Models.PvnException";

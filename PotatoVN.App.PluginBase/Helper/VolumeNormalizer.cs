@@ -176,7 +176,7 @@ internal static class VolumeNormalizer
         try
         {
             Assembly? host = AppDomain.CurrentDomain.GetAssemblies()
-                .FirstOrDefault(a => a.GetName().Name == "GalgameManager");
+                .FirstOrDefault(a => a.GetName().Name == HostServices.HostAssemblyName);
             MethodInfo? getService = host?.GetType("GalgameManager.App")
                 ?.GetMethod("GetService", BindingFlags.Public | BindingFlags.Static);
             object? hostMessenger = getService?.MakeGenericMethod(typeof(IMessenger)).Invoke(null, null);

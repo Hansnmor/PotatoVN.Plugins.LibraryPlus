@@ -94,7 +94,7 @@ internal static class SidebarSelectionHelper
         try
         {
             Assembly? host = AppDomain.CurrentDomain.GetAssemblies()
-                .FirstOrDefault(a => a.GetName().Name == "GalgameManager");
+                .FirstOrDefault(a => a.GetName().Name == HostServices.HostAssemblyName);
             Type? ids = host?.GetType("GalgameManager.Models.SidebarButtonIds");
             MethodInfo? create = ids?.GetMethod("CreatePluginButtonId", BindingFlags.Public | BindingFlags.Static);
             if (create is not null)

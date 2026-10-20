@@ -106,7 +106,7 @@ internal static class LaunchGuardHelper
             // 先验证宿主 DI 的 IMessenger 与插件侧 WeakReferenceMessenger.Default 是同一实例
             //（两侧共享 CommunityToolkit.Mvvm 程序集时成立）；不同则放弃快速路径，只靠轮询兜底
             Assembly? host = AppDomain.CurrentDomain.GetAssemblies()
-                .FirstOrDefault(a => a.GetName().Name == "GalgameManager");
+                .FirstOrDefault(a => a.GetName().Name == HostServices.HostAssemblyName);
             MethodInfo? getService = host?.GetType("GalgameManager.App")
                 ?.GetMethod("GetService", BindingFlags.Public | BindingFlags.Static);
             object? hostMessenger = getService?.MakeGenericMethod(typeof(IMessenger)).Invoke(null, null);

@@ -12,7 +12,13 @@ using PotatoVN.App.PluginBase.Models;
 
 namespace PotatoVN.App.PluginBase
 {
-    public partial class Plugin : IPlugin, IParserProvider, IGalgamePageRightPanel
+    // 个人版：原生 NextMoe 已替代插件搜刮 → 不向宿主注册 Kungal 数据源（不实现 IParserProvider）。
+    // 内部 StaticPhraser / GetPhraser / 分类缓存仍保留（「计算评分」等后台逻辑与旧数据不受影响）。
+    public partial class Plugin : IPlugin
+#if !LIBRARYPLUS_PERSONAL
+        , IParserProvider
+#endif
+        , IGalgamePageRightPanel
     {
         public static IPotatoVnApi HostApi { get; private set; } = null!;
 
@@ -45,7 +51,7 @@ namespace PotatoVN.App.PluginBase
         /// <summary>kungal 搜刮器实例（插件页「更多搜刮」直接复用，配置改此实例）</summary>
         public KungalPhraser KungalPhraser => StaticPhraser;
 
-        // ===== IParserProvider：向宿主注册 kungal 数据源 =====
+        // ===== IParserProvider：向宿主注册 kungal 数据源（个人版不注册，接口与实现均保留） =====
         public IGalInfoPhraser GetPhraser() => StaticPhraser;
 
         public string ParserName => "Kungal";
