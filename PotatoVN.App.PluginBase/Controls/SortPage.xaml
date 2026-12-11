@@ -56,8 +56,9 @@
             </MenuFlyoutSubItem>
             <MenuFlyoutItem Icon="Edit" Text="编辑游戏信息" Click="EditGame_Click" />
             <MenuFlyoutItem Icon="Download" Text="下载游戏信息" Click="FetchInfo_Click" />
-            <MenuFlyoutItem Icon="Refresh" Text="清空音量规范化记录" Click="ResetVolumeRecord_Click"
+            <MenuFlyoutItem x:Name="ResetVolumeRecordItem" Icon="Refresh" Text="清空音量规范化记录" Click="ResetVolumeRecord_Click"
                             ToolTipService.ToolTip="清空该游戏的「已压过」标记：下次启动时重新把应用音量压到设定档位（适合改了音量档位后想重新压制）" />
+            <MenuFlyoutSubItem x:Name="MagpieModeSubItem" Text="Magpie 缩放模式" />
             <MenuFlyoutItem Icon="Refresh" Text="删除该游戏的评分缓存" Click="RemoveRatingCache_Click"
                             ToolTipService.ToolTip="只清掉这一款游戏的加权评分缓存：下次打开它的详情页会重新向 bangumi/vndb 拉取（适合某款游戏评分长期显示「暂无」或想强制刷新）" />
             <MenuFlyoutItem Icon="OpenLocal" Text="在文件管理器中打开" x:Name="OpenInExplorerItem" Click="OpenInExplorer_Click" />
@@ -186,80 +187,27 @@
                     <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE735;" />
                 </AppBarButton.Icon>
             </AppBarButton>
-            <!-- 更多工具：显示设置（非本地游戏）+ 游玩记录（启动守卫/清除记录）+ 插件数据备份。
-                 ToggleMenuFlyoutItem/RadioMenuFlyoutItem 的选中态一律代码设置（Opening 同步），XAML 不写字面量 -->
-            <AppBarButton x:Name="MoreToolButton" Label="更多" ToolTipService.ToolTip="显示设置、游玩记录工具与插件数据备份">
+            <!-- 更多工具：收口列表级批量操作与设置中心入口（后台增强与备份已统一迁入「插件管理 → 游戏库增强」设置页） -->
+            <AppBarButton x:Name="MoreToolButton" Label="更多" ToolTipService.ToolTip="插件设置、显示选项与批量维护工具">
                 <AppBarButton.Icon>
                     <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE81C;" />
                 </AppBarButton.Icon>
                 <AppBarButton.Flyout>
                     <MenuFlyout Opening="MoreMenu_Opening">
-                        <!-- NextMoe 登录态：Text 由 MoreMenu_Opening 按登录态写入（不写字面量，避免与实际状态不符） -->
-                        <MenuFlyoutItem x:Name="NextMoeLoginItem" Text="登录 NextMoe 账号（搜刮数据源）"
-                                        Click="NextMoeLogin_Click"
-                                        ToolTipService.ToolTip="kungal 匿名接口已停用，搜刮改走 NextMoe 开放 API：需要用你自己的 NextMoe 账号授权一次（令牌存本地，配额按用户独立计算，不占用开发者额度）。未登录时搜刮会全部失败" />
+                        <MenuFlyoutItem Text="插件设置…" Click="PluginSettings_Click"
+                                        ToolTipService.ToolTip="打开统一设置中心：Magpie 分辨率联动、音量规范化、启动守卫、数据导出/导入（也可在 PotatoVN 插件管理中直接展开配置）" />
                         <MenuFlyoutSeparator />
                         <ToggleMenuFlyoutItem x:Name="ShowVirtualGameItem" Text="显示非本地游戏"
                                               Click="ShowVirtualGame_Click"
                                               ToolTipService.ToolTip="库里有条目、但本机已没有游戏文件的记录（云同步换机后常见，原生称「虚拟游戏」）。默认不显示，也不参与统计与批量操作" />
                         <MenuFlyoutSeparator />
-                        <ToggleMenuFlyoutItem x:Name="GuardToggleItem" Text="启动守卫（试玩不上前排）"
-                                              Click="GuardToggle_Click"
-                                              ToolTipService.ToolTip="短开游戏未达阈值即退出时，自动还原「上次游玩时间」，防止原生主页排序被污染" />
-                        <MenuFlyoutSubItem Text="守卫阈值（真玩达标才放行）">
-                            <RadioMenuFlyoutItem x:Name="GuardThreshold5" Text="5 分钟（默认）" Tag="5"
-                                                 GroupName="GuardThreshold" Click="GuardThreshold_Click" />
-                            <RadioMenuFlyoutItem x:Name="GuardThreshold10" Text="10 分钟" Tag="10"
-                                                 GroupName="GuardThreshold" Click="GuardThreshold_Click" />
-                            <RadioMenuFlyoutItem x:Name="GuardThreshold15" Text="15 分钟" Tag="15"
-                                                 GroupName="GuardThreshold" Click="GuardThreshold_Click" />
-                            <RadioMenuFlyoutItem x:Name="GuardThreshold20" Text="20 分钟" Tag="20"
-                                                 GroupName="GuardThreshold" Click="GuardThreshold_Click" />
-                            <RadioMenuFlyoutItem x:Name="GuardThreshold30" Text="30 分钟" Tag="30"
-                                                 GroupName="GuardThreshold" Click="GuardThreshold_Click" />
-                            <RadioMenuFlyoutItem x:Name="GuardThreshold60" Text="60 分钟" Tag="60"
-                                                 GroupName="GuardThreshold" Click="GuardThreshold_Click" />
-                        </MenuFlyoutSubItem>
-                        <MenuFlyoutSeparator />
-                        <ToggleMenuFlyoutItem x:Name="VolumeNormalizeToggleItem" Text="音量规范化（首次启动压到档位）"
-                                              Click="VolumeNormalizeToggle_Click"
-                                              ToolTipService.ToolTip="galgame 默认音量过大：首次启动时把该游戏进程的 Windows 应用会话音量压到设定档位；压过就不再改动，尊重你的手动调整" />
-                        <MenuFlyoutSubItem Text="规范化音量档位">
-                            <RadioMenuFlyoutItem x:Name="VolumeLevel10" Text="10%" Tag="0.10"
-                                                 GroupName="VolumeLevel" Click="VolumeLevel_Click" />
-                            <RadioMenuFlyoutItem x:Name="VolumeLevel20" Text="20%" Tag="0.20"
-                                                 GroupName="VolumeLevel" Click="VolumeLevel_Click" />
-                            <RadioMenuFlyoutItem x:Name="VolumeLevel30" Text="30%（默认）" Tag="0.30"
-                                                 GroupName="VolumeLevel" Click="VolumeLevel_Click" />
-                            <RadioMenuFlyoutItem x:Name="VolumeLevel40" Text="40%" Tag="0.40"
-                                                 GroupName="VolumeLevel" Click="VolumeLevel_Click" />
-                            <RadioMenuFlyoutItem x:Name="VolumeLevel50" Text="50%" Tag="0.50"
-                                                 GroupName="VolumeLevel" Click="VolumeLevel_Click" />
-                            <RadioMenuFlyoutItem x:Name="VolumeLevel60" Text="60%" Tag="0.60"
-                                                 GroupName="VolumeLevel" Click="VolumeLevel_Click" />
-                            <RadioMenuFlyoutItem x:Name="VolumeLevel70" Text="70%" Tag="0.70"
-                                                 GroupName="VolumeLevel" Click="VolumeLevel_Click" />
-                            <RadioMenuFlyoutItem x:Name="VolumeLevel80" Text="80%" Tag="0.80"
-                                                 GroupName="VolumeLevel" Click="VolumeLevel_Click" />
-                            <RadioMenuFlyoutItem x:Name="VolumeLevel90" Text="90%" Tag="0.90"
-                                                 GroupName="VolumeLevel" Click="VolumeLevel_Click" />
-                            <RadioMenuFlyoutItem x:Name="VolumeLevel100" Text="100%" Tag="1.00"
-                                                 GroupName="VolumeLevel" Click="VolumeLevel_Click" />
-                        </MenuFlyoutSubItem>
-                        <MenuFlyoutItem Text="清空音量规范化记录" Click="VolumeResetRecords_Click"
-                                        ToolTipService.ToolTip="清空所有「已压过」标记：下次启动游戏时会重新把音量压到设定档位（适合换设备后重新匹配）" />
-                        <MenuFlyoutSeparator />
                         <MenuFlyoutItem Text="清除游玩记录…" Click="ClearPlayRecord_Click"
                                         ToolTipService.ToolTip="清除勾选（或当前筛选）游戏的游玩明细/累计时长/上次游玩时间" />
-                        <MenuFlyoutItem Text="导出插件数据…" Click="ExportData_Click"
-                                        ToolTipService.ToolTip="把本插件的设置、手动分类覆盖、搜刮与评分缓存导出为 JSON 备份（防误删）" />
-                        <MenuFlyoutItem Text="导入插件数据…" Click="ImportData_Click"
-                                        ToolTipService.ToolTip="从导出的 JSON 备份整体恢复插件数据（覆盖当前，需确认）" />
                         <MenuFlyoutItem Text="清理评分缓存…" Click="ClearRatingCache_Click"
-                                        ToolTipService.ToolTip="清空加权评分缓存：清掉后「按加权评分」排序与详情页评分卡片会在下次进入/计算时重新拉取。适合某款游戏评分长期显示「暂无」、或想强制刷新上游评分时使用" />
+                                        ToolTipService.ToolTip="清空勾选（或当前筛选）游戏的加权评分缓存，下次进入详情页或计算时重新拉取" />
                         <MenuFlyoutSeparator />
                         <MenuFlyoutItem Text="打开当天日志" Click="OpenTodayLog_Click"
-                                        ToolTipService.ToolTip="用默认文本编辑器打开宿主 PotatoVN 今天的日志（含插件搜刮/角色中文名解析的诊断信息）" />
+                                        ToolTipService.ToolTip="用默认文本编辑器打开宿主 PotatoVN 今天的日志（含插件搜刮/音量/Magpie 诊断信息）" />
                     </MenuFlyout>
                 </AppBarButton.Flyout>
             </AppBarButton>

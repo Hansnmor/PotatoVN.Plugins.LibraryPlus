@@ -125,6 +125,10 @@ internal static class PluginDataIoHelper
         if (data.IncludedPlayTypes is null) data.IncludedPlayTypes = new();
         if (data.VolumeNormalizedGames is null) data.VolumeNormalizedGames = new();
         if (data.VolumeNormalizedPaths is null) data.VolumeNormalizedPaths = new();
+        if (data.MagpieExePath is null) data.MagpieExePath = "";
+        if (data.MagpieRules is null || data.MagpieRules.Count == 0)
+            data.MagpieRules = MagpieResolutionRule.CreateDefaults();
+        if (data.MagpieGameRecords is null) data.MagpieGameRecords = new();
     }
 
     /// <summary>导入结果摘要（给 InfoBar 用）：让用户看到实际导进了多少数据，而不是只收到一句"完成"。</summary>

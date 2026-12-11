@@ -51,7 +51,6 @@ public sealed partial class SortPage : Page
 #if LIBRARYPLUS_PERSONAL
         // 只隐藏重复入口，保留按钮字段及后台实现，避免影响评分批处理的互斥逻辑。
         BatchScrapeButton.Visibility = Visibility.Collapsed;
-        NextMoeLoginItem.Visibility = Visibility.Collapsed;
 #endif
 
         // 搜索框收起兜底：WinUI 中点击不可聚焦区域（工具栏空白/页面空白等）不会移动焦点，
@@ -101,13 +100,36 @@ public sealed partial class SortPage : Page
         Loaded += (_, _) =>
         {
             unsubscribeChanges ??= HostServices.SubscribeLibraryChanges(OnLibraryChanged);
+            Plugin.DataReplaced -= OnPluginDataReplaced;
+            Plugin.DataReplaced += OnPluginDataReplaced;
             OnLibraryChanged();
         };
         Unloaded += (_, _) =>
         {
             unsubscribeChanges?.Invoke();
             unsubscribeChanges = null;
+            Plugin.DataReplaced -= OnPluginDataReplaced;
         };
+    }
+
+    /// <summary>插件数据被导入整体替换后，立即重放页面排序/筛选/搜索状态</summary>
+    private void OnPluginDataReplaced()
+    {
+        Plugin.HostApi.InvokeOnMainThread(() =>
+        {
+            try
+            {
+                ApplySort();
+                RestoreSortMenuState();
+                RestoreRangeState();
+                RestoreCategoryState();
+                RestoreFormState();
+                SyncFilterCheckBoxes();
+                RestoreSearchState();
+                RefreshFilter();
+            }
+            catch { /* 页面已销毁 */ }
+        });
     }
 
     /// <summary>宿主变更或插件批量完成：重新拉数据，保留排序/筛选/区间/分类状态。</summary>
@@ -794,42 +816,27 @@ public sealed partial class SortPage : Page
     /// <summary>功能简介对话框</summary>
     private async void Help_Click(object sender, RoutedEventArgs e)
     {
-        const string help = @"【kungal 数据源】
-· 原生源选择器可选 Kungal；设置页选 Kungal 后可用「游戏ID」按 gid 更新
-· 搜刮内容：中文简介、标签、角色中文简介、日文角色名换简体中文名、角色图片
+        const string help = @"【扩展库与双轴分类】
+· 支持主键 + 次键多级排序（预计时长 / 游玩时间 / 游玩次数 / 我的评分 / 加权评分）
+· 状态、时长区间、内容轴（萌作/剧情作/拔作/其他）、形态轴（传统ADV/非传统ADV）四维联动筛选
+· 右键游戏 → 分类 / 形态可手动覆盖（多选模式下支持批量应用）
 
-【在Kungal中打开】
-· 游戏经单次/批量 kungal 搜刮后（本地已保存 gid），详情页右上角「···」菜单会出现「在Kungal中打开」
-· 未搜刮过的游戏不显示该入口
+【综合加权评分】
+· 融合 Bangumi 与 VNDB 官方评分（√人数加权），注入详情页右侧顶部卡片，并支持「按加权评分」排序
+· 新游戏入库自动后台采集，缓存带自动过期刷新；工具栏「计算评分」可按筛选/多选批量计算
 
-【批量搜刮】
-· 「更多搜刮」：对筛选或勾选的游戏批量拉取 kungal + Bangumi 数据
-· 简介规则：空或非中文才填充（已有中文简介不覆盖）
-· 标签与现有合并（不删除原有标签）
-· 角色：简介空/非中文才填；勾选「补充角色」可补齐缺失角色（含图片）
-· 剧透角色自动跳过；完成后报告重复角色（需手动清理）
+【游玩体验增强（在「插件管理」展开本插件或点「更多 → 插件设置…」配置）】
+· Magpie 分辨率智能联动：启动游戏时按窗口客户区高度自动切换 Magpie 缩放模式并拉起（兼容便携版/安装版与 4:3/16:9；开启 Magpie 系统托盘后以 -t 静默进托盘；多开时仅对首个运行中游戏生效，退出至最后一个游戏时可自动关闭；开启后右键游戏可单款锁定/跳过）
+· 音量规范化：新游戏首次启动时自动把 Windows 应用会话音量压到设定档位，每款仅压一次，尊重后续手动调整
+· 启动守卫：短开新游戏未达阈值即退出时，自动还原「上次游玩时间」，防止原生主页排序被试玩污染（老游戏回访豁免）
 
-【双轴分类】
-· 内容轴：萌作 / 剧情作 / 拔作 / 其他（社区投票 + 标签热度 + 基础规则）
-· 形态轴：传统ADV / 非传统ADV（玩法形态判定）
-· 统计条与筛选均为双轴联动，可交叉筛选
-· 完成度跟随分类筛选动态统计（时长/内容/形态全「全部」时显示全局）
+【搜刮与外部入口】
+· 「在 Kungal 中打开」：详情页右上角「···」菜单直达对应作品页
+· 默认版提供 Kungal/NextMoe 搜刮与「更多搜刮」批量补全简介/标签/角色中文名；个人版复用宿主原生 NextMoe 搜刮
 
-【手动覆盖】
-· 右键游戏 → 分类 / 形态，可手动指定（多选勾选时批量应用）
-· 手动设定优先于自动分类，持久化生效
-
-【游玩记录】
-· 启动守卫（默认关闭，在 记录 菜单开启）：只点开测试、本轮未达阈值就退出的新游戏，自动还原「上次游玩时间」，不再顶到原生主页「最后游玩」排序最前
-· 仅对累计总时长低于阈值的游戏生效（默认 5 分钟）——已玩进去的老游戏回访完全不受影响
-· 判定零等待：退出游戏时立即结算，试玩即归位、真玩不动任何数据；守卫只改时间戳，不删游玩时长
-· Steam 库游戏不参与守卫（Steam 时间是官方统计，无污染）
-· 清除记录：把勾选（或当前筛选）游戏的逐日游玩明细、累计时长、上次游玩时间清零（可选连次数一起），不可撤销
-
-【数据与提示】
-· 搜刮数据本地持久化（随软件数据目录，随插件卸载可清）
-· 建议 kungal 搜刮放在混合搜刮之后（混合搜刮会覆盖标签）
-· 未搜刮 kungal 的游戏使用基础分类（VNDB/Bangumi 标签规则）";
+【数据维护与备份】
+· 插件设置中支持一键导出/导入全部插件数据（防卸载误删）以及打开宿主当天诊断日志
+· 「更多」菜单提供清除游玩记录、清理评分缓存（均支持多选/当前筛选集）与显示非本地游戏开关";
         var dialog = new ContentDialog
         {
             XamlRoot = Plugin.HostApi.GetMainWindow()?.Content.XamlRoot,
@@ -844,31 +851,14 @@ public sealed partial class SortPage : Page
         await dialog.ShowAsync();
     }
 
-    #region 更多菜单（显示设置 + 游玩记录）
+    #region 更多菜单（插件设置 + 列表显示 + 批量维护）
 
-    /// <summary>菜单打开时同步显示开关/守卫开关/阈值的选中态（XAML 不写 IsChecked 字面量的既定约束）</summary>
+    /// <summary>菜单打开时同步显示开关选中态（XAML 不写 IsChecked 字面量的既定约束）</summary>
     private void MoreMenu_Opening(object sender, object e)
     {
         try
         {
-            NextMoeLoginItem.Text = NextMoeSession.Instance.IsLoggedIn
-                ? "退出 NextMoe 登录"
-                : "登录 NextMoe 账号（搜刮数据源）";
             ShowVirtualGameItem.IsChecked = Plugin.Data.DisplayVirtualGame;
-            GuardToggleItem.IsChecked = Plugin.Data.LaunchGuardEnabled;
-            foreach (RadioMenuFlyoutItem item in new[]
-                     { GuardThreshold5, GuardThreshold10, GuardThreshold15, GuardThreshold20, GuardThreshold30, GuardThreshold60 })
-                item.IsChecked = int.TryParse(item.Tag as string, out int v)
-                                 && v == Plugin.Data.LaunchGuardThresholdMinutes;
-            VolumeNormalizeToggleItem.IsChecked = Plugin.Data.VolumeNormalizeEnabled;
-            foreach (RadioMenuFlyoutItem item in new[]
-                     { VolumeLevel10, VolumeLevel20, VolumeLevel30, VolumeLevel40, VolumeLevel50,
-                       VolumeLevel60, VolumeLevel70, VolumeLevel80, VolumeLevel90, VolumeLevel100 })
-            {
-                float? f = TryParseFloatTag(item);
-                item.IsChecked = f.HasValue &&
-                                 Math.Abs(f.Value - Plugin.Data.VolumeNormalizeLevel) < 0.001f;
-            }
         }
         catch
         {
@@ -876,38 +866,10 @@ public sealed partial class SortPage : Page
         }
     }
 
-    /// <summary>
-    /// NextMoe 登录 / 退出：kungal 匿名接口停用后，搜刮凭据改用用户自己的 NextMoe 访问令牌
-    /// （OAuth 授权码+PKCE，浏览器授权一次，refresh token 用 DPAPI 加密存本地，配额按用户独立计算）。
-    /// </summary>
-    private async void NextMoeLogin_Click(object sender, RoutedEventArgs e)
+    /// <summary>打开统一插件设置中心（Magpie 联动 / 音量规范化 / 启动守卫 / 数据备份）</summary>
+    private async void PluginSettings_Click(object sender, RoutedEventArgs e)
     {
-        if (NextMoeSession.Instance.IsLoggedIn)
-        {
-            NextMoeSession.Instance.SignOut();
-            NextMoeLoginItem.Text = "登录 NextMoe 账号（搜刮数据源）";
-            Plugin.HostApi.Info(InfoBarSeverity.Informational, title: "已退出 NextMoe",
-                msg: "本地令牌已删除。重新登录前，搜刮与角色中文名补全都无法使用。");
-            return;
-        }
-
-        NextMoeLoginItem.IsEnabled = false;
-        try
-        {
-            // 内部会打开系统浏览器并监听环回回调（最长 5 分钟）；await 不阻塞 UI 线程
-            bool ok = await NextMoeSession.Instance.SignInAsync();
-            NextMoeLoginItem.Text = ok ? "退出 NextMoe 登录" : "登录 NextMoe 账号（搜刮数据源）";
-            if (ok)
-                Plugin.HostApi.Info(InfoBarSeverity.Success, title: "登录成功",
-                    msg: "已取得 NextMoe 访问令牌，搜刮恢复正常。");
-            else
-                Plugin.HostApi.Info(InfoBarSeverity.Error, title: "登录失败",
-                    msg: "浏览器授权未完成或被拒绝。若反复失败，用「打开当天日志」查看具体原因。");
-        }
-        finally
-        {
-            NextMoeLoginItem.IsEnabled = true;
-        }
+        await Plugin.ShowSettingsDialogAsync();
     }
 
     private void ShowVirtualGame_Click(object sender, RoutedEventArgs e)
@@ -920,53 +882,6 @@ public sealed partial class SortPage : Page
             msg: t.IsChecked
                 ? $"已显示非本地游戏：本机无游戏文件的条目共 {count} 款，恢复显示（批量操作也会包含它们）"
                 : $"已隐藏非本地游戏（共 {count} 款），与原生游戏页默认行为一致");
-    }
-
-    private void GuardToggle_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not ToggleMenuFlyoutItem t) return; // Click 在状态翻转后触发，直接读当前值
-        Plugin.Data.LaunchGuardEnabled = t.IsChecked;     // ObservableProperty 自动持久化
-        Plugin.HostApi.Info(InfoBarSeverity.Informational,
-            msg: t.IsChecked
-                ? $"启动守卫已开启：短开未达 {Plugin.Data.LaunchGuardThresholdMinutes} 分钟的游戏不再顶到原生主页「最后游玩」最前"
-                : "启动守卫已关闭，恢复原生行为");
-    }
-
-    private void GuardThreshold_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not FrameworkElement { Tag: string s } || !int.TryParse(s, out int minutes)) return;
-        Plugin.Data.LaunchGuardThresholdMinutes = Math.Max(1, minutes);
-        Plugin.HostApi.Info(InfoBarSeverity.Informational,
-            msg: $"守卫阈值已设为 {minutes} 分钟：本轮真实游玩累计达到该时长才认定为「真玩了」");
-    }
-
-    /// <summary>音量规范化开关：首次启动把游戏的应用会话音量压到设定档位，压过就不再改动</summary>
-    private void VolumeNormalizeToggle_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not ToggleMenuFlyoutItem t) return; // Click 在状态翻转后触发，直接读当前值
-        Plugin.Data.VolumeNormalizeEnabled = t.IsChecked; // ObservableProperty 自动持久化
-        Plugin.HostApi.Info(InfoBarSeverity.Informational,
-            msg: t.IsChecked
-                ? $"音量规范化已开启：首次启动游戏时把它压到 {Plugin.Data.VolumeNormalizeLevel * 100:0}%（每款只压一次，之后尊重你的手动调整）"
-                : "音量规范化已关闭，恢复原生音量行为");
-    }
-
-    /// <summary>音量规范化档位选择</summary>
-    private void VolumeLevel_Click(object sender, RoutedEventArgs e)
-    {
-        float? level = TryParseFloatTag(sender as FrameworkElement);
-        if (!level.HasValue) return;
-        Plugin.Data.VolumeNormalizeLevel = Math.Clamp(level.Value, 0f, 1f);
-        Plugin.HostApi.Info(InfoBarSeverity.Informational,
-            msg: $"规范化音量设为 {Plugin.Data.VolumeNormalizeLevel * 100:0}%");
-    }
-
-    /// <summary>清空音量规范化「已压过」记录：下次启动游戏时重新压一次（换设备/测试用）</summary>
-    private void VolumeResetRecords_Click(object sender, RoutedEventArgs e)
-    {
-        Helper.VolumeNormalizer.ResetRecords();
-        Plugin.HostApi.Info(InfoBarSeverity.Informational,
-            msg: $"已清空音量规范化记录：下次启动游戏时会重新压到 {Plugin.Data.VolumeNormalizeLevel * 100:0}%");
     }
 
     /// <summary>清空单款游戏的音量规范化记录（右键菜单）：该游戏下次启动时重新压一次</summary>
@@ -1000,13 +915,6 @@ public sealed partial class SortPage : Page
         Plugin.HostApi.Info(InfoBarSeverity.Informational,
             msg: $"已删除《{game.Name.Value}》的评分缓存：下次打开它的详情页会重新拉取");
         Plugin.HostApi.Log(InfoBarSeverity.Informational, $"已删除单款评分缓存: {game.Name.Value}");
-    }
-
-    /// <summary>把 RadioMenuFlyoutItem.Tag（float 字符串）解析成浮点；解析失败返回 null</summary>
-    private static float? TryParseFloatTag(FrameworkElement? item)
-    {
-        return item is { Tag: string s } && float.TryParse(s,
-            System.Globalization.CultureInfo.InvariantCulture, out float f) ? f : null;
     }
 
     /// <summary>
@@ -1086,80 +994,6 @@ public sealed partial class SortPage : Page
         Plugin.HostApi.Info(InfoBarSeverity.Informational, title: "清除完成",
             msg: $"{ok}/{games.Count} 款游戏游玩记录已清零" +
                  (fail > 0 ? $"，失败 {fail} 款（详见插件日志）" : ""));
-    }
-
-    #endregion
-
-    #region 插件数据导出/导入
-
-    private async void ExportData_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            string? path = await PluginDataIoHelper.ExportAsync();
-            if (path is not null)
-                Plugin.HostApi.Info(InfoBarSeverity.Informational, title: "导出完成",
-                    msg: $"插件数据已备份到：{path}");
-        }
-        catch (Exception ex)
-        {
-            Plugin.HostApi.Info(InfoBarSeverity.Error, title: "导出失败", msg: ex.Message);
-        }
-    }
-
-    private async void ImportData_Click(object sender, RoutedEventArgs e)
-    {
-        PluginData? data;
-        try
-        {
-            data = await PluginDataIoHelper.ImportAsync();
-        }
-        catch (InvalidOperationException ex)
-        {
-            Plugin.HostApi.Info(InfoBarSeverity.Error, title: "导入失败",
-                msg: $"所选文件不是本插件的有效备份：{ex.Message}");
-            return;
-        }
-        catch (Exception ex)
-        {
-            Plugin.HostApi.Info(InfoBarSeverity.Error, title: "导入失败", msg: ex.Message);
-            return;
-        }
-        if (data is null) return; // 用户取消了文件选择，静默
-
-        var dialog = new ContentDialog
-        {
-            XamlRoot = Plugin.HostApi.GetMainWindow()?.Content.XamlRoot,
-            Title = "导入插件数据",
-            Content = new TextBlock
-            {
-                Text = "将用备份整体覆盖当前全部插件数据：\n" +
-                       "· 页面设置（排序/筛选/搜索）\n" +
-                       "· 手动分类/形态覆盖\n" +
-                       "· kungal / Bangumi 搜刮缓存与加权评分缓存\n" +
-                       "· 启动守卫设置\n\n覆盖后立即生效并持久化，当前数据将丢失。",
-                TextWrapping = TextWrapping.Wrap,
-            },
-            PrimaryButtonText = "覆盖",
-            CloseButtonText = "取消",
-            DefaultButton = ContentDialogButton.Close,
-        };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-
-        Plugin.ReplaceData(data);
-
-        // 重放页面恢复序列，让排序/筛选/搜索状态立即反映新数据（不重启软件）
-        ApplySort();
-        RestoreSortMenuState();
-        RestoreRangeState();
-        RestoreCategoryState();
-        RestoreFormState();
-        SyncFilterCheckBoxes();
-        RestoreSearchState();
-        RefreshFilter();
-
-        Plugin.HostApi.Info(InfoBarSeverity.Informational, title: "导入完成",
-            msg: $"插件数据已替换并持久化：{PluginDataIoHelper.Describe(data)}");
     }
 
     #endregion
@@ -1742,7 +1576,97 @@ public sealed partial class SortPage : Page
             FormAuto.IsChecked = string.IsNullOrEmpty(manualForm);
             FormTrad.IsChecked = manualForm == nameof(GalgameForm.TraditionalAdv);
             FormNonTrad.IsChecked = manualForm == nameof(GalgameForm.NonTraditionalAdv);
+
+            // 按需显隐：未开启的功能不占右键菜单位置（减少视觉噪音）
+            ResetVolumeRecordItem.Visibility = Plugin.Data.VolumeNormalizeEnabled
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+            bool magpieOn = Plugin.Data.MagpieAutoEnabled;
+            MagpieModeSubItem.Visibility = magpieOn ? Visibility.Visible : Visibility.Collapsed;
+            if (magpieOn)
+                PopulateMagpieModeSubMenu(game);
         }
+    }
+
+    /// <summary>动态构建封面右键的「Magpie 缩放模式」子菜单</summary>
+    private void PopulateMagpieModeSubMenu(Galgame game)
+    {
+        MagpieModeSubItem.Items.Clear();
+
+        MagpieGameRecord? rec = Helper.MagpieScalerHelper.GetRecord(game.Uuid);
+        string statusLine = rec is { LastWidth: > 0 }
+            ? $"上次检测：{rec.LastWidth}×{rec.LastHeight}" +
+              (string.IsNullOrEmpty(rec.DetectedMode) ? "" :
+                  rec.DetectedMode == MagpieResolutionRule.ModeSkip ? "（规则：不联动）" : $"（规则 → {rec.DetectedMode}）")
+            : "尚未检测分辨率";
+
+        MagpieModeSubItem.Items.Add(new MenuFlyoutItem { Text = statusLine, IsEnabled = false });
+        MagpieModeSubItem.Items.Add(new MenuFlyoutSeparator());
+
+        string currentManual = rec?.ManualMode ?? "";
+        void AddRadio(string text, string value)
+        {
+            var r = new RadioMenuFlyoutItem
+            {
+                Text = text,
+                GroupName = "SortPageMagpieMode",
+                CommandParameter = value,
+                IsChecked = string.Equals(currentManual, value, StringComparison.Ordinal),
+            };
+            r.Click += SetMagpieMode_Click;
+            MagpieModeSubItem.Items.Add(r);
+        }
+
+        AddRadio("自动按分辨率匹配", "");
+        AddRadio("此游戏不联动 Magpie", MagpieResolutionRule.ModeSkip);
+
+        var snap = Helper.MagpieScalerHelper.ReadConfigSnapshot(Plugin.Data.MagpieExePath);
+        if (snap.ScalingModes.Count > 0)
+        {
+            MagpieModeSubItem.Items.Add(new MenuFlyoutSeparator());
+            foreach (string mode in snap.ScalingModes)
+                AddRadio(mode, mode);
+        }
+
+        if (!string.IsNullOrEmpty(currentManual) &&
+            currentManual != MagpieResolutionRule.ModeSkip &&
+            !snap.ScalingModes.Contains(currentManual, StringComparer.Ordinal))
+        {
+            AddRadio($"[已失效] {currentManual}", currentManual);
+        }
+
+        if (rec is { LastWidth: > 0 })
+        {
+            MagpieModeSubItem.Items.Add(new MenuFlyoutSeparator());
+            var clearItem = new MenuFlyoutItem { Text = "清除分辨率检测缓存" };
+            clearItem.Click += ClearMagpieRecord_Click;
+            MagpieModeSubItem.Items.Add(clearItem);
+        }
+    }
+
+    private void SetMagpieMode_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentGame is not { } game || sender is not RadioMenuFlyoutItem item ||
+            item.CommandParameter is not string modeVal) return;
+
+        List<Galgame> targets = GetBatchTargets(game);
+        foreach (Galgame g in targets)
+            Helper.MagpieScalerHelper.SetManualMode(g, modeVal);
+
+        string desc = string.IsNullOrEmpty(modeVal) ? "自动按分辨率匹配"
+            : modeVal == MagpieResolutionRule.ModeSkip ? "不联动 Magpie"
+            : $"锁定为 [{modeVal}]";
+        string targetDesc = targets.Count > 1 ? $"{targets.Count} 款游戏" : $"《{game.Name.Value}》";
+        Plugin.HostApi.Info(InfoBarSeverity.Informational, msg: $"Magpie 联动：{targetDesc} 已设为{desc}");
+    }
+
+    private void ClearMagpieRecord_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentGame is not { } game) return;
+        Helper.MagpieScalerHelper.ClearRecord(game.Uuid);
+        Plugin.HostApi.Info(InfoBarSeverity.Informational,
+            msg: $"已清除《{game.Name.Value}》的 Magpie 分辨率检测缓存，下次启动将重新探测");
     }
 
     /// <summary>手动形态：设置/清除形态覆盖（Auto=清除）。
@@ -1847,29 +1771,7 @@ public sealed partial class SortPage : Page
         }
     }
 
-    private void OpenTodayLog_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            string? logPath = HostServices.GetHostDailyLogPath();
-            if (string.IsNullOrEmpty(logPath))
-            {
-                Plugin.HostApi.Info(InfoBarSeverity.Warning,
-                    msg: "当天日志不存在（宿主尚未写日志，或非 MSIX/便携模式无法定位）");
-                return;
-            }
-            // UseShellExecute：交给系统按 .txt 默认关联打开（记事本/VS Code 等）
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = logPath,
-                UseShellExecute = true,
-            });
-        }
-        catch (Exception ex)
-        {
-            Plugin.HostApi.Info(InfoBarSeverity.Error, msg: $"打开日志失败：{ex.Message}");
-        }
-    }
+    private void OpenTodayLog_Click(object sender, RoutedEventArgs e) => Plugin.OpenHostDailyLog();
 
     private async void RemoveGame_Click(object sender, RoutedEventArgs e)
     {

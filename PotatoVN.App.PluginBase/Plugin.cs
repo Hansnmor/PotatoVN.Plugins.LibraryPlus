@@ -19,6 +19,7 @@ namespace PotatoVN.App.PluginBase
         , IParserProvider
 #endif
         , IGalgamePageRightPanel
+        , IPluginSetting
     {
         public static IPotatoVnApi HostApi { get; private set; } = null!;
 
@@ -30,7 +31,7 @@ namespace PotatoVN.App.PluginBase
         {
             Id = new Guid("70ee3f8a-361a-450a-acff-5371e85808b4"),
             Name = "游戏库增强",
-            Description = "为游戏库提供更多排序（预计时长/游玩时间/游玩次数/我的评分）、过滤与统计数据，不影响原生页面。",
+            Description = "扩展游戏库（多级排序/四维筛选/综合评分），并提供 Magpie 分辨率智能联动、首次启动音量规范化与试玩启动守卫。",
         };
 
         private IPotatoVnApi _hostApi = null!;        /// <summary>kungal 搜刮器静态实例（SortPage 等无插件实例上下文的位置使用；与宿主注册的是同一实例）</summary>
@@ -60,7 +61,7 @@ namespace PotatoVN.App.PluginBase
         {
             Id = new Guid("70ee3f8a-361a-450a-acff-5371e85808b4"),
             Name = "游戏库增强",
-            Description = "为游戏库提供更多排序（预计时长/游玩时间/游玩次数/我的评分）、过滤与统计数据，不影响原生页面。",
+            Description = "扩展游戏库（多级排序/四维筛选/综合评分），并提供 Magpie 分辨率智能联动、首次启动音量规范化与试玩启动守卫。",
         };
 
         public async Task InitializeAsync(IPotatoVnApi hostApi)
@@ -122,15 +123,19 @@ namespace PotatoVN.App.PluginBase
             // 音量规范化：首次启动时把游戏的应用会话音量压到设定档位（默认 30%，默认关，需在「更多」菜单启用），防默认音量过大。
             // 触发 = 宿主「开始游玩」消息（主）+ LastPlayTime 跳变（兜底，与守卫同款观察），每款只压一次。
             Helper.VolumeNormalizer.Initialize();
+
+            // Magpie 分辨率智能联动：按游戏窗口客户区高度自动切换 Magpie 默认缩放模式并拉起（默认关）
+            Helper.MagpieScalerHelper.Initialize();
         }
 
-        /// <summary>新游戏入库：给守卫与音量规范化补挂观察（跨代订阅回调，见 HostServices）。</summary>
+        /// <summary>新游戏入库：给守卫、音量规范化与 Magpie 联动补挂观察（跨代订阅回调，见 HostServices）。</summary>
         private static void OnGalgameAdded(GalgameManager.Models.Galgame game)
         {
             try
             {
                 Helper.LaunchGuardHelper.WatchNewGame(game);
                 Helper.VolumeNormalizer.WatchNewGame(game);
+                Helper.MagpieScalerHelper.WatchNewGame(game);
             }
             catch
             {
@@ -145,6 +150,7 @@ namespace PotatoVN.App.PluginBase
             Helper.RatingAutoFetcher.Uninitialize();
             Helper.LaunchGuardHelper.Uninitialize();
             Helper.VolumeNormalizer.Uninitialize();
+            Helper.MagpieScalerHelper.Uninitialize();
             KungalOpenHelper.Uninitialize();
             ResourceLoader.Unload(); //卸载XAML资源字典
             return Task.CompletedTask;
@@ -157,6 +163,9 @@ namespace PotatoVN.App.PluginBase
             _ = HostApi.SaveDataAsync(dataJson);
         }
 
+        /// <summary>插件数据被导入整体替换后通知已打开的 SortPage 即时重放状态</summary>
+        internal static Action? DataReplaced;
+
         /// <summary>
         /// 用导入的数据整体替换当前数据（导入功能用）：重新挂自动保存订阅、替换静态引用并立即持久化。
         /// 页面上的排序/筛选等 UI 状态由调用方（SortPage）按需重放恢复方法刷新。
@@ -166,6 +175,7 @@ namespace PotatoVN.App.PluginBase
             newData.PropertyChanged += (_, _) => SaveData(); // 新实例重挂自动保存（旧实例随引用丢弃）
             Data = newData;
             SaveData();
+            DataReplaced?.Invoke();
         }
 
         protected Guid Id => Info.Id;

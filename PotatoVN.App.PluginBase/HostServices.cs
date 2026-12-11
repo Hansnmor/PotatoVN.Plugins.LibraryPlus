@@ -664,4 +664,54 @@ internal static class HostServices
             return null; // 反射失败 → 调用方给提示
         }
     }
+
+    /// <summary>
+    /// 只读反射宿主原生 Magpie 设置（KeyValues: magpieTotalSwitch / magpiePath）。
+    /// 用于在插件设置弹窗中自动预填 Magpie.exe 路径，并在宿主原生联动同时开启时提示用户防冲突。
+    /// 失败静默返回 (false, null)。
+    /// </summary>
+    public static async Task<(bool NativeSwitchOn, string? NativePath)> GetHostMagpieSettingAsync()
+    {
+        try
+        {
+            Assembly? host = AppDomain.CurrentDomain.GetAssemblies()
+                .FirstOrDefault(a => a.GetName().Name == HostAssemblyName);
+            if (host is null) return (false, null);
+            Type? appType = host.GetType("GalgameManager.App");
+            Type? settingsService = host.GetType("GalgameManager.Contracts.Services.ILocalSettingsService");
+            if (appType is null || settingsService is null) return (false, null);
+
+            MethodInfo? getService = appType.GetMethod("GetService", BindingFlags.Public | BindingFlags.Static);
+            object? svc = getService?.MakeGenericMethod(settingsService).Invoke(null, null);
+            if (svc is null) return (false, null);
+
+            MethodInfo? readGeneric = settingsService.GetMethods(BindingFlags.Public | BindingFlags.Instance)
+                .FirstOrDefault(m => m.Name == "ReadSettingAsync" && m.IsGenericMethodDefinition);
+            if (readGeneric is null) return (false, null);
+
+            bool switchOn = false;
+            try
+            {
+                var tBool = (Task<bool>)readGeneric.MakeGenericMethod(typeof(bool))
+                    .Invoke(svc, new object?[] { "magpieTotalSwitch", false, null, false })!;
+                switchOn = await tBool.ConfigureAwait(false);
+            }
+            catch { /* 宿主版本无该键则视作关闭 */ }
+
+            string? path = null;
+            try
+            {
+                var tStr = (Task<string?>)readGeneric.MakeGenericMethod(typeof(string))
+                    .Invoke(svc, new object?[] { "magpiePath", false, null, false })!;
+                path = await tStr.ConfigureAwait(false);
+            }
+            catch { /* 同上 */ }
+
+            return (switchOn, string.IsNullOrWhiteSpace(path) ? null : path);
+        }
+        catch
+        {
+            return (false, null);
+        }
+    }
 }

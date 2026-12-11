@@ -120,6 +120,82 @@ public partial class PluginData : ObservableRecipient
     /// 旧记录视为路径未知：下次启动补压一次以记录路径（幂等，无害）。
     /// </summary>
     [ObservableProperty] private Dictionary<string, string> _volumeNormalizedPaths = new();
+
+    // ===== Magpie 分辨率智能联动 =====
+
+    /// <summary>Magpie 分辨率智能联动总开关（默认关；开启前建议关闭宿主原生 Magpie 联动以防冲突）</summary>
+    [ObservableProperty] private bool _magpieAutoEnabled = false;
+
+    /// <summary>Magpie.exe 路径（为空时在设置界面尝试自动带入宿主原生配置的路径）</summary>
+    [ObservableProperty] private string _magpieExePath = "";
+
+    /// <summary>切换并拉起 Magpie 后，是否自动聚焦游戏窗口并发送 Magpie 缩放快捷键（默认关）</summary>
+    [ObservableProperty] private bool _magpieAutoScale = false;
+
+    /// <summary>游戏退出后是否自动关闭 Magpie 进程（默认关）</summary>
+    [ObservableProperty] private bool _magpieCloseOnExit = false;
+
+    /// <summary>
+    /// 按游戏窗口客户区高度匹配的 Magpie 缩放规则列表（按顺序匹配第一条命中的规则）。
+    /// 默认预置 Galgame 通用 3 档：≥1080p / 720p / &lt;720p（按高度兼容 4:3 与 16:9）。整体替换赋值以触发持久化。
+    /// </summary>
+    [ObservableProperty] private List<MagpieResolutionRule> _magpieRules = MagpieResolutionRule.CreateDefaults();
+
+    /// <summary>
+    /// 每款游戏的 Magpie 检测缓存与手动锁定记录（gameUuid → 记录）。
+    /// 整体替换赋值才会触发持久化。
+    /// </summary>
+    [ObservableProperty] private Dictionary<string, MagpieGameRecord> _magpieGameRecords = new();
+}
+
+/// <summary>Magpie 分辨率匹配规则（按游戏客户区原始逻辑高度区间匹配缩放模式，兼容 4:3 / 16:10 / 16:9）</summary>
+public class MagpieResolutionRule
+{
+    /// <summary>特殊模式值：表示命中该档位时不拉起 Magpie（跳过缩放）</summary>
+    public const string ModeSkip = "__SKIP__";
+
+    /// <summary>档位显示名（如「≥1080p」「720p」「&lt;720p」）</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>最小高度（含，像素；0 表示无下限）</summary>
+    public int MinHeight { get; set; }
+
+    /// <summary>最大高度（含，像素；0 表示无上限）</summary>
+    public int MaxHeight { get; set; }
+
+    /// <summary>对应的 Magpie 缩放模式名称（按名匹配 config.json 的 scalingModes；空=未配置，ModeSkip=不联动）</summary>
+    public string ScalingModeName { get; set; } = "";
+
+    /// <summary>判断给定高度是否命中本规则</summary>
+    public bool Matches(int height) =>
+        height >= MinHeight && (MaxHeight <= 0 || height <= MaxHeight);
+
+    /// <summary>创建 Galgame 通用的默认 3 档规则（按高度划分，4:3 的 1024×768 自动归 720p 档，1440×1080 自动归 1080p 档）</summary>
+    public static List<MagpieResolutionRule> CreateDefaults() => new()
+    {
+        new MagpieResolutionRule { Name = "高分辨率 (≥1080p)", MinHeight = 1000, MaxHeight = 0, ScalingModeName = "" },
+        new MagpieResolutionRule { Name = "中分辨率 (720p)", MinHeight = 680, MaxHeight = 999, ScalingModeName = "" },
+        new MagpieResolutionRule { Name = "低分辨率 (<720p)", MinHeight = 0, MaxHeight = 679, ScalingModeName = "" },
+    };
+}
+
+/// <summary>单款游戏的 Magpie 分辨率检测缓存与手动覆盖</summary>
+public class MagpieGameRecord
+{
+    /// <summary>最近一次检测到的游戏窗口原始客户区宽度（0=未测过）</summary>
+    public int LastWidth { get; set; }
+
+    /// <summary>最近一次检测到的游戏窗口原始客户区高度（0=未测过）</summary>
+    public int LastHeight { get; set; }
+
+    /// <summary>根据上次分辨率自动命中的缩放模式名（可能为空或 ModeSkip）</summary>
+    public string DetectedMode { get; set; } = "";
+
+    /// <summary>用户右键手动指定的缩放模式名（空=自动检测；ModeSkip=强制不联动）</summary>
+    public string ManualMode { get; set; } = "";
+
+    /// <summary>最近检测时间</summary>
+    public DateTime UpdatedAt { get; set; }
 }
 
 /// <summary>加权评分缓存条目（VNDB / bangumi 官方 API 采集）</summary>

@@ -49,19 +49,22 @@
 仓库根
 ├── PotatoVN/                      # 宿主源码 submodule（只读！不得修改、不得提交其内部改动）
 ├── PotatoVN.App.PluginBase/       # ★ 插件本体（所有开发工作在这里）
-│   ├── Plugin.cs                  # 插件主类：IPlugin + IParserProvider + IGalgamePageRightPanel
+│   ├── Plugin.cs                  # 插件主类：IPlugin + IParserProvider(默认版) + IGalgamePageRightPanel + IPluginSetting
 │   ├── Plugin_Ui.cs               # 侧边栏按钮「扩展库」→ 导航到 SortPage
 │   ├── Plugin_RightPanel.cs       # 详情页右侧「综合评分」卡片注入（置顶移动逻辑）
-│   ├── HostServices.cs            # 反射宿主 API 的封装（读宿主 DLL 内部类型/方法）
+│   ├── Plugin_Setting.cs          # 统一插件设置中心（IPluginSetting 展开页 + 扩展库弹窗复用）
+│   ├── HostServices.cs            # 反射宿主 API 的封装（读宿主 DLL 内部类型/方法，含原生 Magpie 设置只读反射）
 │   ├── SidebarSelectionHelper.cs  # 侧边栏选中指示器管理
 │   ├── Controls/
-│   │   ├── SortPage.xaml(.cs)     # ★ 扩展库页：排序/筛选/搜索/多选/批量按钮/统计
+│   │   ├── SortPage.xaml(.cs)     # ★ 扩展库页：排序/筛选/搜索/多选/批量按钮/统计/精简「更多」菜单
 │   │   ├── Prefabs/               # 官方脚手架预设 UI 控件（一般不动）
 │   │   └── Styles/                # 主题资源（FontSizes/TextBlock/Thickness）
 │   ├── Helper/
 │   │   ├── Kungal/                # kungal 搜刮器（KungalClient/KungalPhraser/KungalModels/KungalOpenHelper）
 │   │   ├── Vndb/VndbClient.cs     # VNDB 官方 API（kana/vn，匿名 POST，rating 0-100 → ÷10）
 │   │   ├── Bangumi/BgmClient.cs   # Bangumi v0/v1 API（v1 search 可匿名拿 R18，v0 byId 匿名 404）
+│   │   ├── MagpieScalerHelper.cs  # Magpie 分辨率智能联动（高度区间匹配/DPI还原/2s防抖/-t托盘/多开保护）
+│   │   ├── MagpieSettingsDialog.cs # Magpie 联动规则配置弹窗（双行卡片，保持 ContentDialog 原生居中尺寸）
 │   │   ├── WeightedScoreHelper.cs # 加权评分计算（√n 权重）
 │   │   ├── RatingCachePolicy.cs   # 评分缓存时效（有分 30 天 / 无分 7 天）+ 单款/批量删除
 │   │   ├── RatingAutoFetcher.cs   # 新游戏入库自动采集评分（挂宿主 Added 事件，见 §3.11）
@@ -219,6 +222,18 @@
   新版在 16:30 后不再出现 `Similarity` 错误，17:50 批量搜刮 `charAdded=1`，删除的角色勾选
   「补充 kungal 有而库中没有的角色」后成功补回并下载图片。未勾选时仍按设计只补已有角色信息，
   不自动补回已删除角色。
+
+### 3.13 Magpie 分辨率智能联动 + 统一设置中心（2026-12-11）
+
+- **Magpie 分辨率智能联动**（`Helper/MagpieScalerHelper.cs`、`Helper/MagpieSettingsDialog.cs`，默认关闭）：
+  - **单 Magpie 精准切档**：无需复制多份 Magpie；自动定位便携版 `<dir>\config\config.json` 或安装版 `%LOCALAPPDATA%\Magpie\config\...\config.json`，按模式名称查下标、用 `JsonNode` + `UnsafeRelaxedJsonEscaping` 原子只改 `profiles[0].scalingMode`（保留中文模式名与所有其他微调）。
+  - **按客户区高度匹配（兼容 4:3 与 16:9）**：默认 3 档 `≥1000`（≥1080p）/ `680~999`（720p 与 4:3 的 `1024×768`）/ `0~679`（<720p）。Win32 `GetClientRect` + DPI 虚拟化折算（`DPI_AWARENESS_UNAWARE` 按 `winDpi / monitorDpi` 还原）；**稳定防抖 2 秒**（连续 5 次 × 400ms 尺寸不变才收工，实测解决 RPG Maker VX Ace《勇战 RPG》在 270ms 建 `544×416` 窗、930ms 才 Resize 到 `640×480` 的误判）。
+  - **静默托盘与单实例安全切换**：检测到 Magpie 开启 `showNotifyIcon: true` 时自动带 `-t` 静默进托盘启动，且切档关闭时不再干等 `WM_CLOSE` 超时；未开启托盘时启动后最小化。支持可选自动聚焦游戏并发送 Magpie 缩放快捷键（直接解码 `shortcuts.scale`）。
+  - **多开保护与缓存**：已有其他游戏在跑（查 `HostServices.IsHostRecordingPlayTime` + `InFlight`）时后续多开游戏静默跳过；退出时直到最后一个运行中游戏退出才按开关关闭 Magpie。按游戏缓存分辨率实现二次启动零等待预热，封面右键支持单款锁定/跳过/清缓存。
+- **统一插件设置中心 + UI 信息架构收口**（`Plugin_Setting.cs`）：
+  - `Plugin` 实现官方 `IPluginSetting`，在 PotatoVN「插件管理」展开即可配置 Magpie 联动、音量规范化、启动守卫、NextMoe 账号（仅默认版）、数据导出/导入与打开日志；扩展库页「更多 → 插件设置…」以弹窗复用（嵌套打开子 `ContentDialog` 前自动先 `Hide()` 父弹窗防 WinUI 3 双弹窗冲突）。
+  - 扩展库「更多」菜单瘦身至 5 项；封面右键的「Magpie 缩放模式」与「清空音量规范化记录」按对应总开关动态显隐；同步更新 `PluginInfo.Description`、「功能简介」弹窗与 `README.md`。
+  - **WinUI 3 教训**：旧版宿主下修改 `ContentDialog.MaxWidth` / `ContentDialogMaxWidth` 会破坏弹窗居中计算导致窗口左偏；保持原生默认尺寸 + `ScrollViewer` 禁用横向滚动 + 规则双行卡片布局可同时保证居中与零裁切。
 
 ---
 
